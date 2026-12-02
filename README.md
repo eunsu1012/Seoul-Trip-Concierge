@@ -3,7 +3,7 @@
 An AI travel concierge that builds weather-aware Seoul itineraries for foreign visitors.
 Built on Google Apps Script, Google Sheets, and Gemini, using live data from Korea's public APIs.
 
-🔗 **Live Demo:** [Web App](https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec)
+🔗 **Live Demo:** [Web App]([https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec](https://script.google.com/macros/s/AKfycbwcBEZABN3A8oym-MOgo4L9ErU9SLRyiLhvk2fhPX2L3AAZDTt27TzFlZDrcdFHJPNARw/exec))
 
 ---
 
