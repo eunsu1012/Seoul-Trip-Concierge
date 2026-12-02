@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    :root { --ink:#1d2330; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f6f2; --accent:#c2410c; --indoor:#1d4ed8; --outdoor:#15803d; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+    h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.5px; }
+    .sub { color: var(--muted); margin: 0 0 24px; }
+    .live { display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; margin-bottom: 24px; }
+    .stat { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+    .stat .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; }
+    .stat .value { font-size:20px; font-weight:600; margin-top:4px; }
+    .stat .note { font-size:12px; color:var(--muted); margin-top:2px; }
+    form { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px; display:grid; gap:12px; }
+    textarea { width:100%; min-height:80px; border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; resize:vertical; }
+    .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    select, button { font:inherit; padding:10px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; }
+    button { background:var(--accent); color:#fff; border:none; font-weight:600; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .chips { display:flex; gap:8px; flex-wrap:wrap; }
+    .chip { font-size:13px; padding:6px 10px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; color:var(--ink); font-weight:400; }
+    #status { color: var(--muted); margin: 16px 0; min-height: 20px; }
+    #status.error { color: #b91c1c; }
+    .summary { font-size:18px; margin: 8px 0 20px; }
+    .day { margin-bottom: 28px; }
+    .day h2 { font-size:18px; margin:0 0 4px; }
+    .weather { color: var(--muted); font-size:14px; margin-bottom: 12px; }
+    .slot { display:grid; grid-template-columns: 96px 1fr; gap:14px; background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+    .slot img, .slot .noimg { width:96px; height:96px; object-fit:cover; border-radius:8px; background:#eee; }
+    .time { font-size:12px; color:var(--accent); font-weight:600; text-transform:uppercase; letter-spacing:.5px; }
+    .name { font-weight:600; margin:2px 0; }
+    .meta { font-size:12px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; }
+    .tag { padding:1px 8px; border-radius:999px; font-weight:600; }
+    .tag.in { background:#dbeafe; color:var(--indoor); }
+    .tag.out { background:#dcfce7; color:var(--outdoor); }
+    .reason { font-size:14px; margin-top:6px; }
+    .tips { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 16px; }
+    .quality { font-size:12px; color:var(--muted); margin-top:16px; }
+    @media (max-width:600px) { .live { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Seoul Trip Concierge</h1>
+  <p class="sub">Weather-aware itineraries built from live Korean public data and Gemini.</p>
+
+  <!-- Live data panel: 수집된 공공데이터를 화면에 표시 -->
+  <div class="live">
+    <div class="stat"><div class="label">Air quality</div><div class="value" id="air">…</div><div class="note" id="airNote"></div></div>
+    <div class="stat"><div class="label">Today's weather</div><div class="value" id="wx">…</div><div class="note" id="wxNote"></div></div>
+    <div class="stat"><div class="label">Places in database</div><div class="value" id="pl">…</div><div class="note" id="updated"></div></div>
+  </div>
+
+  <form id="form">
+    <textarea id="query" maxlength="300" placeholder="e.g. 2 days in Seoul. I love history and street food."></textarea>
+    <div class="chips">
+      <button type="button" class="chip" data-q="A rainy day in Seoul with museums and cozy cafes.">Rainy day</button>
+      <button type="button" class="chip" data-q="Palaces, hanok villages and traditional food.">History & food</button>
+      <button type="button" class="chip" data-q="Shopping and K-culture spots for a first-time visitor.">K-culture</button>
+    </div>
+    <div class="row">
+      <label>Days <select id="days"><option>1</option><option selected>2</option><option>3</option></select></label>
+      <button type="submit" id="go">Plan my trip</button>
+    </div>
+  </form>
+
+  <div id="status"></div>
+  <div id="result"></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtDate = d => { const s = String(d); return new Date(s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)).toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' }); };
+
+  // 상단 Live data 불러오기
+  google.script.run.withSuccessHandler(d => {
+    $('air').textContent = d.air.grade;
+    $('airNote').textContent = d.air.avg_pm25 != null ? 'PM2.5 ' + d.air.avg_pm25 + ' µg/m³ (Seoul avg)' : '';
+    const slots = Object.values(d.todayWeather || {});
+    const temps = slots.map(s => s.avg_temp_c).filter(v => v != null);
+    const pops = slots.map(s => s.max_rain_prob).filter(v => v != null);
+    $('wx').textContent = temps.length ? Math.min(...temps) + '–' + Math.max(...temps) + '°C' : 'N/A';
+    $('wxNote').textContent = pops.length ? 'Rain chance up to ' + Math.max(...pops) + '%' : '';
+    $('pl').textContent = d.placeCount;
+    $('updated').textContent = d.indoorCount + ' indoor · updated ' + d.updatedAt;
+  }).withFailureHandler(() => { $('air').textContent = 'N/A'; }).getDashboard();
+
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('query').value = c.dataset.q; });
+
+  $('form').onsubmit = e => {
+    e.preventDefault();
+    const q = $('query').value.trim();
+    if (!q) { setStatus('Tell us what kind of trip you want.', true); return; }
+    $('go').disabled = true;
+    $('result').innerHTML = '';
+    setStatus('Checking live weather and air quality, then asking Gemini… this can take up to a minute.');
+    google.script.run
+      .withSuccessHandler(render)
+      .withFailureHandler(err => { $('go').disabled = false; setStatus('Sorry, something went wrong: ' + err.message, true); })
+      .planTrip(q, $('days').value);
+  };
+
+  function setStatus(msg, isError) { $('status').textContent = msg; $('status').className = isError ? 'error' : ''; }
+
+  function render(r) {
+    $('go').disabled = false;
+    setStatus('');
+    let html = '<p class="summary">' + esc(r.summary) + '</p>';
+    r.days.forEach((d, i) => {
+      html += '<div class="day"><h2>Day ' + (i + 1) + ' · ' + esc(fmtDate(d.date)) + '</h2>'
+            + '<div class="weather">' + esc(d.weather_note) + '</div>';
+      d.slots.forEach(s => {
+        html += '<div class="slot">'
+              + (s.image ? '<img src="' + esc(s.image) + '" alt="">' : '<div class="noimg"></div>')
+              + '<div><div class="time">' + esc(s.time) + '</div>'
+              + '<div class="name">' + esc(s.name) + '</div>'
+              + '<div class="meta"><span class="tag ' + (s.indoor ? 'in">Indoor' : 'out">Outdoor') + '</span>'
+              + '<span>' + esc(s.type) + '</span><span>' + esc(s.district) + '</span></div>'
+              + '<div class="reason">' + esc(s.reason) + '</div></div></div>';
+      });
+      html += '</div>';
+    });
+    if (r.tips && r.tips.length) html += '<div class="tips"><strong>Tips</strong><ul>' + r.tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>';
+    const q = r.quality || {};
+    html += '<div class="quality">Model: ' + esc(q.model) + ' · Response: ' + ((q.response_ms || 0) / 1000).toFixed(1) + 's'
+          + ' · Unknown places removed: ' + esc(q.removed_unknown_places) + ' · Indoor-rule violations: ' + esc(q.indoor_rule_violations) + '</div>';
+    $('result').innerHTML = html;
+  }
+</script>
+</body>
+</html>
